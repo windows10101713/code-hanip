@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+.vite/
+*.log
+.env
+.env.*
+!.env.example
+
+# Local editor and agent-generated project planning files
+.vscode/
+.azure/
+.github/agents/
+
+# Obsolete standalone prototype retained in the workspace
+legacy/
