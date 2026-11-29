@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { lessons } from '../src/content/lessons';
 import { validateLesson } from '../src/utils/validateLesson';
 import { buildPreviewDocument } from '../src/utils/buildPreviewDocument';
+import { runInNewContext } from 'node:vm';
 
 describe('lessons', () => {
   it('has at least 25 lessons with unique ids', () => {
@@ -82,6 +83,43 @@ describe('lessons', () => {
 });
 
 describe('buildPreviewDocument', () => {
+  it('reports console errors with the current run token before reporting readiness', () => {
+    const messages: { type: string; token: string; message?: string }[] = [];
+    const events: Record<string, () => void> = {};
+    const context = {
+      parent: { postMessage: (message: typeof messages[number]) => messages.push(message) },
+      window: {
+        addEventListener: (name: string, listener: () => void) => { events[name] = listener; },
+      },
+      console: { error: () => {} },
+      setTimeout: (callback: () => void) => callback(),
+    };
+    const doc = buildPreviewDocument({ html: '', css: '', js: 'console.error("first"); console.error("second");' }, 'run-2');
+    const scripts = [...doc.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    for (const script of scripts) runInNewContext(script[1], context);
+    events.load();
+
+    expect(messages).toEqual([
+      { source: 'code-hanip', token: 'run-2', type: 'error', message: 'first' },
+      { source: 'code-hanip', token: 'run-2', type: 'error', message: 'second' },
+      { source: 'code-hanip', token: 'run-2', type: 'ready' },
+    ]);
+  });
+
+  it('installs the error bridge before executing inline HTML scripts', () => {
+    const messages: { message: string }[] = [];
+    const doc = buildPreviewDocument({ html: '<script>console.error("inline HTML error")</script>', css: '', js: '' });
+    const context = {
+      parent: { postMessage: (message: typeof messages[number]) => messages.push(message) },
+      window: { addEventListener: () => {} },
+      console: { error: () => {} },
+    };
+    for (const script of doc.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+      runInNewContext(script[1], context);
+    }
+    expect(messages.map((message) => message.message)).toEqual(['inline HTML error']);
+  });
+
   it('includes user code and the error bridge', () => {
     const doc = buildPreviewDocument({ html: '<p>x</p>', css: 'p{color:red}', js: 'foo()' });
     expect(doc).toContain('<p>x</p>');

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Code } from '../content/lessons';
 import { buildPreviewDocument } from '../utils/buildPreviewDocument';
 
@@ -6,35 +6,49 @@ interface Props {
   code: Code;
   runId: number;
   onErrors: (errors: string[]) => void;
+  onStatus?: (status: 'running' | 'ready' | 'error') => void;
 }
 
-export default function PreviewFrame({ code, runId, onErrors }: Props) {
-  const [doc, setDoc] = useState('');
+export default function PreviewFrame({ code, runId, onErrors, onStatus }: Props) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const latestCode = useRef(code);
+  const [preview, setPreview] = useState({ doc: '', token: '' });
+
+  useEffect(() => {
+    latestCode.current = code;
+  }, [code]);
 
   useEffect(() => {
     if (runId === 0) return;
+    const token = crypto.randomUUID();
+    let errors: string[] = [];
     onErrors([]);
-    setDoc(buildPreviewDocument(code));
-    // 실행 버튼(runId)을 누를 때만 갱신
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runId]);
+    onStatus?.('running');
 
-  useEffect(() => {
     const handler = (e: MessageEvent) => {
-      if (e.data && e.data.source === 'code-hanip') {
-        onErrors([String(e.data.message)]);
+      if (e.source !== frame.current?.contentWindow || !e.data ||
+          e.data.source !== 'code-hanip' || e.data.token !== token) return;
+      if (e.data.type === 'error' && typeof e.data.message === 'string') {
+        errors = [...errors, e.data.message].slice(-20);
+        onErrors(errors);
+        onStatus?.('error');
+      } else if (e.data.type === 'ready') {
+        onStatus?.(errors.length ? 'error' : 'ready');
       }
     };
     window.addEventListener('message', handler);
+    setPreview({ doc: buildPreviewDocument(latestCode.current, token), token });
     return () => window.removeEventListener('message', handler);
-  }, [onErrors]);
+  }, [runId, onErrors, onStatus]);
 
   return (
     <iframe
+      ref={frame}
+      key={preview.token}
       className="preview"
       title="실행 결과 미리보기"
       sandbox="allow-scripts"
-      srcDoc={doc || '<p style="font-family:sans-serif;color:#5B6474">실행 버튼을 누르면 결과가 여기에 보여요.</p>'}
+      srcDoc={preview.doc || '<p style="font-family:sans-serif;color:#5B6474">실행 버튼을 누르면 결과가 여기에 보여요.</p>'}
     />
   );
 }

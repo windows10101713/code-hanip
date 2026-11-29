@@ -18,8 +18,10 @@ export default function CodeEditor({ code, tab, onTab, onChange }: Props) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const onKey = (e: React.KeyboardEvent, i: number) => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
-    const n = (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const n = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 :
+      (i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length;
     onTab(tabs[n].key);
     refs.current[n]?.focus();
   };
@@ -44,17 +46,17 @@ export default function CodeEditor({ code, tab, onTab, onChange }: Props) {
           </button>
         ))}
       </div>
-      <textarea
-        id="editor-panel"
-        role="tabpanel"
-        aria-labelledby={`tab-${tab}`}
-        className="code-area"
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        value={code[tab]}
-        onChange={(e) => onChange({ ...code, [tab]: e.target.value })}
-      />
+      <div id="editor-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
+        <textarea
+          aria-label={`${tabs.find((t) => t.key === tab)?.label} 코드`}
+          className="code-area"
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          value={code[tab]}
+          onChange={(e) => onChange({ ...code, [tab]: e.target.value })}
+        />
+      </div>
     </div>
   );
 }
